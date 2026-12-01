@@ -1,0 +1,68 @@
+name: ps-dual-hex-002 trial
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: cfd2-trial
+  cancel-in-progress: false
+
+jobs:
+  trial:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      FOAM_IMAGE: opencfd/openfoam-default:2412
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install dependencies
+        run: python -m pip install numpy
+      - name: Pull OpenFOAM image
+        run: docker pull "$FOAM_IMAGE"
+      - name: Run coupled trial
+        id: solve
+        continue-on-error: true
+        run: |
+          mkdir -p out
+          python scripts/run_trial.py | tee out/run_stdout.log
+      - name: Step summary
+        if: always()
+        run: |
+          if [ -f out/收敛报告.md ]; then cat out/收敛报告.md >> "$GITHUB_STEP_SUMMARY"; fi
+          if [ -f out/错误日志.txt ]; then tail -n 80 out/错误日志.txt >> "$GITHUB_STEP_SUMMARY"; fi
+      - name: Publish results branch
+        if: always()
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p out
+          { echo "commit: $GITHUB_SHA"; echo "time_utc: $(date -u +%Y-%m-%dT%H:%M:%SZ)"; echo "run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"; echo "solve: ${{ steps.solve.outcome }}"; } > out/运行信息.txt
+          if [ -f out/log.rhoSimpleFoam ]; then tail -n 200 out/log.rhoSimpleFoam > out/log.tail.txt; rm -f out/log.rhoSimpleFoam; fi
+          run_id="$(date -u +%Y%m%d-%H%M%S)-${GITHUB_RUN_ID}-${GITHUB_SHA::7}"
+          url="https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          if git ls-remote --exit-code --heads "$url" results >/dev/null 2>&1; then
+            git clone --quiet --depth 1 --branch results "$url" pub
+          else
+            mkdir pub; git -C pub init --quiet -b results
+          fi
+          mkdir -p pub/runs
+          cp -r out "pub/runs/$run_id"
+          rm -rf pub/latest; cp -r out pub/latest
+          cd pub
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit --quiet -m "trial results $run_id" || true
+          git push --quiet "$url" results
+      - name: Fail if solve failed
+        if: steps.solve.outcome != 'success'
+        run: exit 1

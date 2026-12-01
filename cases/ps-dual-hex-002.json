@@ -1,0 +1,45 @@
+{
+  "case_id": "ps-dual-hex-002",
+  "mesh": {"file": "channel_dual_porous.msh", "scale": 1.0, "flow_dir": [0, 0, -1]},
+  "zones": {
+    "fluid": ["clear_duct"],
+    "porous": ["porous_upper_left", "porous_upper_right", "porous_lower_left", "porous_lower_right"],
+    "porous_segments": 4
+  },
+  "planes": {
+    "plane_upstream": {"origin": [0, 0, 6.5], "normal": [0, 0, -1]},
+    "plane_downstream": {"origin": [0, 0, 1.2], "normal": [0, 0, -1]}
+  },
+  "models": {
+    "time": "steady",
+    "gravity": [0, 0, -9.81],
+    "turbulence": {"type": "realizable_k_epsilon", "wall_fn": "scalable"},
+    "primary_fluid": {"type": "ideal_gas", "mol_weight": 0.0298, "p_ref": 101325, "cp": 1120.0, "mu": 3.2e-5, "k": 0.052, "pr_t": 0.85},
+    "aux_fluid": {"type": "incompressible_liquid", "p_ref": 2.8e7, "rho": 752.0, "cp": 5280.0, "mu": 9.6e-5, "k": 0.575},
+    "porous_media": {"porosity": 0.76, "axes": [[0, 0, -1], [1, 0, 0], [0, 1, 0]], "D": [1850.0, 185000.0, 185000.0], "F": [4.2, 420.0, 420.0]},
+    "heat_transfer": {"method": "epsilon_ntu_cross_counter", "area_density": 42.5, "U_corr": {"coeff": 24.8, "exp": 0.62, "fouling_r": 0.00035}}
+  },
+  "boundaries": {
+    "inlet_left": {"type": "mass_flow_inlet", "mdot": 124.0, "T": 693.15, "I": 0.05, "dh": 4.8},
+    "inlet_right": {"type": "mass_flow_inlet", "mdot": 186.0, "T": 693.15, "I": 0.05, "dh": 4.8},
+    "outlet": {"type": "pressure_outlet", "p_gauge": -1500.0, "T_backflow": 600.0, "I": 0.05, "dh": 4.8},
+    "duct_wall": {"type": "wall", "q": 0.0}
+  },
+  "aux_circuits": {
+    "circuit_left": {"path": ["porous_lower_left", "porous_upper_left"], "dir": [0, 0, 1], "mdot": 125.0, "T_in": 553.15},
+    "circuit_right": {"path": ["porous_lower_right", "porous_upper_right"], "dir": [0, 0, 1], "mdot": 125.0, "T_in": 553.15}
+  },
+  "solver": {
+    "coupling": "coupled",
+    "gradient": "least_squares_cell",
+    "discretization": {"pressure": "second_order", "convection": "second_order_upwind"},
+    "courant": 50,
+    "urf": {"momentum": 0.5, "pressure": 0.5, "energy": 0.95, "aux_source": 0.8},
+    "max_iter": 1500,
+    "tol": {"continuity": 1e-4, "momentum": 1e-4, "turbulence": 1e-4, "energy": 1e-6, "heat_balance_rel": 0.01}
+  },
+  "outputs": {
+    "metrics": ["primary_total_pressure_drop", "outlet_primary_temp_mean", "downstream_velocity_cv", "downstream_low_temp_area_ratio", "porous_max_superficial_speed", "primary_heat_release", "circuit_left_outlet_temp", "circuit_right_outlet_temp", "auxiliary_total_heat_absorption"],
+    "thresholds": {"downstream_low_temp": 573.15}
+  }
+}
